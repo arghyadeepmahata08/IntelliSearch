@@ -2,7 +2,7 @@
 
 An interactive web application that demonstrates and compares multiple string search algorithms for city name autocompletion. Users can type a city name, select an algorithm, and instantly see autocomplete suggestions along with search time metrics. The app visualizes and compares the average performance of each algorithm with a live-updating chart.
 
-**Live Demo:** [https://autocompletewithalgo.netlify.app/](https://autocompletewithalgo.netlify.app/)
+**Live Demo:** [https://intellisearch-hcup.netlify.app/](https://intellisearch-hcup.netlify.app/)
 
 ---
 
