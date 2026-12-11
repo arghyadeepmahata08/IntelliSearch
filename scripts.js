@@ -9,11 +9,14 @@ let hashingCount = 0;
 let trieCount = 0;
 let averageTimesChart;
 
+let trieInitialized = false;
+
 async function fetchData() {
   try {
     const response = await fetch("data.json");
     const jsonData = await response.json();
     statesData = jsonData.states;
+    initializeTrie();
     console.log("Data loaded successfully:", statesData);
     let cityCount = 0;
     for (const state of statesData) {
@@ -153,8 +156,9 @@ function stringHashingSearch(text, pattern) {
 // Trie Data Structure
 class TrieNode {
   constructor() {
-    this.children = {};
+    this.children = new Map();
     this.isEndOfWord = false;
+    this.words = null;
   }
 }
 
@@ -163,39 +167,77 @@ class Trie {
     this.root = new TrieNode();
   }
 
-  insert(word) {
+  clear() {
+    this.root = new TrieNode();
+  }
+
+  insert(word, originalWord = word) {
+    if (typeof word !== "string" || word.length === 0) return;
     let node = this.root;
-    for (const char of word) {
-      if (!node.children[char]) {
-        node.children[char] = new TrieNode();
+    for (const char of word.toLowerCase()) {
+      let child = node.children.get(char);
+      if (!child) {
+        child = new TrieNode();
+        node.children.set(char, child);
       }
-      node = node.children[char];
+      node = child;
     }
     node.isEndOfWord = true;
+    if (!node.words) {
+      node.words = new Set();
+    }
+    node.words.add(originalWord);
+  }
+
+  sortChildren(node = this.root) {
+    if (node.children.size > 1) {
+      const sortedEntries = Array.from(node.children.entries()).sort((a, b) =>
+        a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+      );
+      node.children = new Map(sortedEntries);
+    }
+    for (const child of node.children.values()) {
+      this.sortChildren(child);
+    }
+  }
+
+  search(word) {
+    if (typeof word !== "string" || word.length === 0) return false;
+    let node = this.root;
+    for (const char of word.toLowerCase()) {
+      node = node.children.get(char);
+      if (!node) return false;
+    }
+    return node.isEndOfWord;
   }
 
   startsWith(prefix) {
+    if (typeof prefix !== "string") return [];
+    const normalizedPrefix = prefix.toLowerCase();
     let node = this.root;
-    for (const char of prefix) {
-      if (!node.children[char]) {
+    for (const char of normalizedPrefix) {
+      node = node.children.get(char);
+      if (!node) {
         return [];
       }
-      node = node.children[char];
     }
-    return this.collectAllWords(node, prefix);
+    return this.collectAllWords(node, normalizedPrefix, []);
   }
 
-  collectAllWords(node, prefix) {
-    let words = [];
+  collectAllWords(node, prefix = "", results = []) {
     if (node.isEndOfWord) {
-      words.push(prefix);
+      if (node.words) {
+        for (const word of node.words) {
+          results.push(word);
+        }
+      } else {
+        results.push(prefix);
+      }
     }
-    for (const char in node.children) {
-      words = words.concat(
-        this.collectAllWords(node.children[char], prefix + char)
-      );
+    for (const [char, child] of node.children) {
+      this.collectAllWords(child, prefix + char, results);
     }
-    return words;
+    return results;
   }
 }
 
@@ -203,11 +245,14 @@ const trie = new Trie();
 
 // Function to initialize trie with cities data
 function initializeTrie() {
+  trie.clear();
   for (const state of statesData) {
     for (const city of state.cities) {
-      trie.insert(city.toLowerCase());
+      trie.insert(city.toLowerCase(), city);
     }
   }
+  trie.sortChildren();
+  trieInitialized = true;
 }
 
 // Autocomplete Function
@@ -216,13 +261,17 @@ function autocomplete() {
     .getElementById("autocomplete-input")
     .value.toLowerCase();
   const algorithm = document.getElementById("algorithm").value;
-  const suggestions = [];
+  let suggestions = [];
   const timeTakenElement = document.getElementById("time-taken");
 
-  if (input === "") {
+  if (input.trim() === "") {
     displaySuggestions(suggestions);
     timeTakenElement.textContent = "";
     return;
+  }
+
+  if (algorithm === "trie" && !trieInitialized && statesData.length > 0) {
+    initializeTrie();
   }
 
   let startTime = performance.now();
@@ -261,7 +310,7 @@ function autocomplete() {
   } else if (algorithm === "trie") {
     algorithmTimes = trieTimes;
     trieCount++;
-    suggestions.push(...trie.startsWith(input));
+    suggestions = trie.startsWith(input);
   }
 
   let endTime = performance.now();
@@ -336,9 +385,10 @@ function updateAverageTimesChart() {
   averageTimesChart.update();
 }
 
-setTimeout(() => {
-  initializeTrie();
-}, 1000);
+const algorithmSelect = document.getElementById("algorithm");
+if (algorithmSelect) {
+  algorithmSelect.addEventListener("change", autocomplete);
+}
 
 function initializeChart() {
   const ctx = document.getElementById("average-times-chart").getContext("2d");
